@@ -80,7 +80,7 @@ async function scan(s) {
         run: s.run,
         live: s.live,
         list: s.list,
-        only: s.only,
+        only: s.only || !!s.retryPriorities,
         addOnly: true,
       },
       { documentId: frame.documentId },
@@ -280,11 +280,23 @@ chrome.runtime.onMessage.addListener((m, sender, respond) => {
       await stop(s, m.text, m.type === "pause");
       return true;
     }
+    // A finished pass is safe to refresh. An interrupted click still pauses.
+    if (m.type === "progress" && s.live && s.list.length) {
+      s.pending = false;
+      s.retryPriorities = true;
+      s.failures = 0;
+      s.phase = "waiting";
+      s.due = Date.now() + intervalMs(s);
+      await save(s, m.text + " in " + intervalMs(s) / 1000 + " seconds.");
+      schedule(s);
+      return true;
+    }
     if (m.type === "done" && s.pending) {
       await stop(s, "Unverified change. Check the cart before restarting.");
       return false;
     }
     if (m.type === "done") {
+      if (s.live && s.list.length) s.due = Date.now() + intervalMs(s);
       s.failures = 0;
       s.pending = false;
       s.phase = "waiting";

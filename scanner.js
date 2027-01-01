@@ -85,7 +85,7 @@
       )
     );
   }
-  function gate() {
+  function gate(priorityRun) {
     if (
       !/^\/academic-registration\/?$/.test(location.pathname) ||
       location.origin !== "https://pulse.iith.ac.in"
@@ -98,6 +98,7 @@
     )
       return "pause|Sign in to Pulse and restart.";
     if (
+      !priorityRun &&
       (outage() || loading()) &&
       (controls(/^submit(?: registration)?(?:\s*\(\d+\))?$/i).length ||
         /\bpending (?:add|drop)\b/i.test(body()) ||
@@ -416,12 +417,37 @@
     const send = (type, text, code) =>
       chrome.runtime.sendMessage({ run, type, text, code });
     try {
-      const status = gate();
+      const priorityRun = live && list.length > 0;
+      const hasDrop = () =>
+        /\b(pending drop|will drop|undo drop)\b/i.test(body());
+      const remaining = () => list.filter((code) => !inCart(code));
+      const report = () => {
+        if (hasDrop() || !ready())
+          return send("pause", "Check the basket, pending drops and dialogs.");
+        const missing = remaining();
+        return missing.length
+          ? send(
+              "progress",
+              list.length -
+                missing.length +
+                "/" +
+                list.length +
+                " in cart. Retrying " +
+                missing.join(", "),
+            )
+          : send(
+              "end",
+              "All " + list.length + " priorities in cart. Nothing submitted.",
+            );
+      };
+      if (priorityRun && hasDrop())
+        return send("pause", "Review the pending drop before restarting.");
+      const status = gate(priorityRun);
       const pending = () =>
         cartCodes().size > 0 ||
         /\b(pending drop|will drop|pending changes? will)\b/i.test(body());
       if (status) {
-        if (pending())
+        if (!priorityRun && pending())
           return send(
             "pause",
             "Review pending cart changes before refreshing.",
@@ -434,6 +460,7 @@
           "pause",
           "Select Creative Arts and Regular and close open dialogs.",
         );
+      if (priorityRun && !remaining().length) return report();
       const order = new Set(list);
       if (!only)
         for (const prefix of ["LA", "CA"])
@@ -442,6 +469,7 @@
               if (r.code.startsWith(prefix + n) && r.button) order.add(r.code);
       const candidates = [...order].filter((c) => !inCart(c) && button(c));
       if (!(await send("matches", candidates.join(", ")))) return;
+      if (priorityRun && !candidates.length) return report();
       if (!live || !candidates.length)
         return send(
           pending() ? "end" : "done",
@@ -451,7 +479,8 @@
         );
       const unresolved = new Map();
       for (const code of order) {
-        if (!ready())
+        if (priorityRun && !remaining().length) break;
+        if (!ready() || (priorityRun && hasDrop()))
           return send(
             "pause",
             "Check the basket, semester or open dialog before continuing.",
@@ -467,7 +496,8 @@
         if (!(await send("action", "Checking Add for " + code))) return;
         const b = button(code);
         if (!b || inCart(code)) continue;
-        if (!ready()) return send("pause", "Page changed. Review the cart.");
+        if (!ready() || (priorityRun && hasDrop()))
+          return send("pause", "Page changed. Review the cart.");
         const result = await attempt(code, b);
         if (result !== "In cart") unresolved.set(code, result);
         if (!(await send("result", code + " • " + result))) return;
@@ -490,6 +520,7 @@
             return;
         }
       }
+      if (priorityRun) return report();
       return send(
         "end",
         "Add pass finished. Review the cart. Nothing submitted.",

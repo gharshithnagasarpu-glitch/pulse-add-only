@@ -37,7 +37,7 @@ function parse() {
   $("live").textContent = "Start Add only";
   $("cartLabel").textContent = only
     ? "Add only my priorities. No submission."
-    : "Include LA1–5 then CA1–5 after priorities. No submission.";
+    : "Include LA1–5 then CA1–5 on the first pass. No submission.";
   return { list, only, error };
 }
 function draft() {
