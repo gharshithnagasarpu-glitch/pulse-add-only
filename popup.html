@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Pulse course watch</title>
+  <style>
+    body {
+      width: 342px;
+      padding: 20px;
+      margin: 0;
+      background: #f6f8f6;
+      color: #172b32;
+      font: 14px/1.45 system-ui;
+    }
+    header,
+    section {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    small,
+    h2 {
+      letter-spacing: 1px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #076659;
+    }
+    b {
+      font-size: 12px;
+      padding: 4px 9px;
+      background: #dbece5;
+      border-radius: 14px;
+    }
+    h1 {
+      font-size: 23px;
+      margin: 12px 0 0;
+    }
+    p {
+      margin: 5px 0 14px;
+    }
+    article {
+      background: white;
+      padding: 14px;
+      border: 1px solid #dae3de;
+      border-radius: 12px;
+      margin: 14px 0;
+    }
+    a {
+      color: #006659;
+    }
+    button {
+      background: #006659;
+      color: white;
+      border: 0;
+      padding: 11px;
+      border-radius: 8px;
+      font: 600 13px system-ui;
+      flex: 1;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    #stop {
+      background: #922e20;
+    }
+    #preview {
+      background: #274451;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      margin: 13px 0;
+    }
+    input {
+      accent-color: #006659;
+    }
+    ol {
+      list-style: none;
+      padding: 0;
+      max-height: 155px;
+      overflow: auto;
+      margin-bottom: 0;
+    }
+    li {
+      font-size: 12px;
+      padding: 6px 0;
+      border-top: 1px solid #dae3de;
+    }
+    time {
+      font-variant-numeric: tabular-nums;
+      color: #546762;
+      margin-right: 7px;
+    }
+    #status {
+      overflow-wrap: anywhere;
+    }
+    form {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 14px;
+    }
+    form label {
+      margin: 0;
+      font-weight: 600;
+    }
+    #seconds {
+      width: 66px;
+      border: 1px solid #86a79e;
+      border-radius: 7px;
+      padding: 8px;
+      font: inherit;
+    }
+    #hint {
+      font-size: 12px;
+      color: #48615a;
+      margin: 5px 0 0;
+    }
+    #log {
+      max-height: 98px;
+    }
+    details {
+      margin-top: 10px;
+      background: white;
+      border: 1px solid #dae3de;
+      border-radius: 10px;
+      padding: 10px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+      color: #006659;
+    }
+    textarea {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      font:
+        14px/1.4 ui-monospace,
+        monospace;
+      padding: 7px;
+      border: 1px solid #86a79e;
+      border-radius: 6px;
+      resize: vertical;
+    }
+    #rank,
+    #feedback {
+      font-size: 12px;
+      overflow-wrap: anywhere;
+      max-height: 64px;
+      overflow: auto;
+      margin: 6px 0;
+    }
+    #feedback {
+      color: #8b371f;
+    }
+    fieldset {
+      border: 0;
+      margin: 0;
+      padding: 0;
+    }
+    #prefs label {
+      margin: 7px 0;
+    }
+    #savePrefs {
+      padding: 7px 10px;
+    }
+    body {
+      max-height: 554px;
+      overflow: auto;
+    }
+  </style>
+  <header>
+    <small>IITH &nbsp; / &nbsp; PULSE</small><b id="mode">Idle</b>
+  </header>
+  <h1>Course watch</h1>
+  <p>
+    Jan–Jun 2027 · Every <span id="current">24</span> seconds · Creative Arts
+  </p>
+  <a
+    href="https://pulse.iith.ac.in/academic-registration"
+    target="_blank"
+    rel="noopener"
+    >Open registration ↗</a
+  >
+  <details id="priorities" open>
+    <summary id="priorityTitle">Course priorities</summary>
+    <fieldset id="prefs" disabled>
+      <label for="codes"
+        >Enter course codes from any department, one per line in priority
+        order.</label
+      >
+      <textarea
+        id="codes"
+        rows="3"
+        placeholder="AI5016&#10;CS1030&#10;MA1140"
+        spellcheck="false"
+      ></textarea>
+      <div id="rank"></div>
+      <label><input id="only" type="checkbox" /> Priorities only.</label>
+      <button id="savePrefs">Save priorities</button>
+    </fieldset>
+    <div id="feedback" role="status"></div>
+  </details>
+  <form id="interval">
+    <label for="seconds">Refresh (seconds)</label>
+    <input
+      id="seconds"
+      type="number"
+      required
+      min="5"
+      max="3600"
+      step="1"
+      value="24"
+      aria-describedby="hint"
+    />
+    <button type="submit" id="apply">Apply</button>
+  </form>
+  <p id="hint" role="status">5–3600 seconds · Saved on this device</p>
+  <button id="testAlert" style="padding: 6px 10px; font-size: 12px">
+    Test opening alert
+  </button>
+  <span id="alertStatus" role="status"></span>
+  <div id="review" hidden>
+    <p id="attempt"></p>
+    <a
+      target="_blank"
+      rel="noopener"
+      href="https://pulse.iith.ac.in/academic-registration/submissions"
+      >View submissions ↗</a
+    >
+    <button id="reviewed">I checked the outcome and cart</button>
+  </div>
+  <article>
+    <div id="status" role="status"></div>
+    <label
+      ><input type="checkbox" id="agree" />
+      <span id="cartLabel">Add only. No submission.</span>
+      I have checked that automation is allowed.</label
+    >
+    <section>
+      <button id="preview">Preview</button
+      ><button id="live" disabled>Start live</button
+      ><button id="stop" disabled>Stop</button>
+    </section>
+  </article>
+  <p>
+    Select Creative Arts and Regular in Pulse first. Each pass clicks only Add,
+    checks the cart and logs pop-ups for unsuccessful attempts. Review the cart
+    yourself. Preview makes no additions.
+  </p>
+  <h2>ACTIVITY · LOCAL TIME</h2>
+  <ol id="log"></ol>
+  <script src="popup.js"></script>
+</html>

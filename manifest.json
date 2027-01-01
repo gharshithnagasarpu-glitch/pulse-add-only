@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Pulse \u2022 Add only",
+  "version": "1.6.2",
+  "description": "Creative Arts cart assistant for Jan\u2013Jun 2027. Clicks only Add, checks the cart and records messages. Never submits.",
+  "permissions": [
+    "notifications",
+    "alarms",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://pulse.iith.ac.in/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Pulse \u2022 Add only"
+  }
+}
