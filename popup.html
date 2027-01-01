@@ -235,6 +235,11 @@
   <article>
     <div id="status" role="status"></div>
     <label
+      ><input type="checkbox" id="autoSubmit" /> Auto-submit each batch. This
+      submits the entire cart, including manual additions and pending
+      drops.</label
+    >
+    <label
       ><input type="checkbox" id="agree" />
       <span id="cartLabel">Add only. No submission.</span>
       I have checked that automation is allowed.</label
@@ -246,9 +251,10 @@
     </section>
   </article>
   <p>
-    Select Creative Arts and Regular in Pulse first. With a priority list, Add
-    only refreshes and retries missing courses until all are in the cart.
-    Preview makes no additions. Review and submit manually.
+    Select Creative Arts and Regular in Pulse first. With a priority list, the
+    extension refreshes and retries missing courses until all are in the cart or
+    confirmed registered in auto-submit mode. Preview makes no additions.
+    Auto-submit requires a priority list.
   </p>
   <h2>ACTIVITY · LOCAL TIME</h2>
   <ol id="log"></ol>

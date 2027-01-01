@@ -413,17 +413,144 @@
     if (result === "queued") return "Queued by Pulse • Checking cart";
     return "Cart unconfirmed • " + (notice || "No pop-up seen");
   }
-  async function run({ run, live, list, only }) {
+  function registrationButton() {
+    const buttons = controls(/^submit registration(?:\s*\(\d+\))?$/i);
+    for (const b of controls(/^submit(?:\s*\(\d+\))?$/i)) {
+      for (
+        let e = b.parentElement;
+        e && e !== document.body;
+        e = e.parentElement
+      ) {
+        if (txt(e).length > 600) break;
+        if (
+          all("h2,h3,[role=heading]", e).some((h) =>
+            /^submit registration$/i.test(txt(h)),
+          ) &&
+          /pending until you submit|this step is mandatory|pending changes? will not count until you submit/i.test(
+            txt(e),
+          )
+        ) {
+          buttons.push(b);
+          break;
+        }
+      }
+    }
+    if (buttons.length !== 1 || buttons[0].closest(overlays + ",a[href]"))
+      return null;
+    return buttons[0];
+  }
+  const dropPattern =
+    /\b(?:pending drop|drop pending|drop queued|will drop|undo drop)\b/i;
+  function dropCodes() {
+    return [
+      ...new Set(
+        rows()
+          .filter((r) => !r.e.closest(overlays) && dropPattern.test(r.t))
+          .map((r) => r.code),
+      ),
+    ].sort();
+  }
+  function registeredCodes() {
+    return (snapshot().registered ??= new Set(
+      rows()
+        .filter(
+          (r) =>
+            !r.e.closest(overlays) &&
+            !addButtons(r.e).length &&
+            /\b(registered|enrolled)\b/i.test(r.t) &&
+            !/\b(not|pending|queued|failed|rejected|cancelled|dropped|waitlisted|unregistered)\b/i.test(
+              r.t,
+            ),
+        )
+        .map((r) => r.code),
+    ));
+  }
+  function submitPlan() {
+    if (!ready() || gate(true)) return null;
+    const adds = [...cartCodes()].sort(),
+      drops = dropCodes(),
+      b = registrationButton();
+    if (!b || !adds.length || (dropPattern.test(body()) && !drops.length))
+      return null;
+    const count = (txt(b) || b.getAttribute("aria-label") || "").match(
+      /\((\d+)\)$/,
+    );
+    if (count && Number(count[1]) !== adds.length + drops.length) return null;
+    return { b, adds, drops };
+  }
+  async function submitBatch(send) {
+    const pause = (text) => send("pause", text);
+    const success =
+      /\b(?:registration (?:submitted|successful)|successfully submitted|submission (?:successful|received))\b/i;
+    const plan = await watch(submitPlan, 3000);
+    if (!plan || success.test(body()))
+      return pause(
+        "Check the cart and Submit registration control before restarting.",
+      );
+    const { b, adds, drops } = plan;
+    const summary =
+      "Submit entire cart • Add " +
+      adds.join(", ") +
+      (drops.length ? " • Drop " + drops.join(", ") : "");
+    if (!(await send("submit", summary, { adds, drops }))) return;
+    const check = submitPlan();
+    if (
+      check?.b !== b ||
+      JSON.stringify([adds, drops]) !==
+        JSON.stringify([check.adds, check.drops]) ||
+      success.test(body())
+    )
+      return pause(
+        "Cart or registration control changed. Check Pulse before restarting.",
+      );
+    const result = await watch(
+      () => {
+        if (
+          all(modal).length ||
+          outage() ||
+          /submission failed|registration failed|not submitted|submission rejected/i.test(
+            body(),
+          )
+        )
+          return "review";
+        if (
+          success.test(body()) &&
+          correctTerm() &&
+          !cartCodes().size &&
+          !dropCodes().length &&
+          adds.every((c) => registeredCodes().has(c)) &&
+          drops.every((c) => !registeredCodes().has(c))
+        )
+          return "verified";
+      },
+      15000,
+      () => b.click(),
+    );
+    if (result !== "verified")
+      return pause(
+        "Submission unverified. Check Pulse submissions before restarting.",
+      );
+    return send("verified", "Pulse confirmed the batch.", { adds, drops });
+  }
+
+  async function run({ run, live, list, only, autoSubmit, confirmed = [] }) {
     const send = (type, text, code) =>
       chrome.runtime.sendMessage({ run, type, text, code });
     try {
       const priorityRun = live && list.length > 0;
+      const auto = priorityRun && autoSubmit === true;
+      const accounted = (code) =>
+        auto && (confirmed.includes(code) || registeredCodes().has(code));
       const hasDrop = () =>
-        /\b(pending drop|will drop|undo drop)\b/i.test(body());
-      const remaining = () => list.filter((code) => !inCart(code));
+        !auto && /\b(pending drop|will drop|undo drop)\b/i.test(body());
+      const remaining = () =>
+        list.filter((code) => !inCart(code) && !accounted(code));
       const report = () => {
         if (hasDrop() || !ready())
           return send("pause", "Check the basket, pending drops and dialogs.");
+        if (auto && cartCodes().size) return submitBatch(send);
+        if (auto && dropPattern.test(body()) && !remaining().length)
+          return send("pause", "Review pending drops without an addition.");
         const missing = remaining();
         return missing.length
           ? send(
@@ -432,12 +559,16 @@
                 missing.length +
                 "/" +
                 list.length +
-                " in cart. Retrying " +
+                (auto ? " registered. Retrying " : " in cart. Retrying ") +
                 missing.join(", "),
             )
           : send(
               "end",
-              "All " + list.length + " priorities in cart. Nothing submitted.",
+              "All " +
+                list.length +
+                (auto
+                  ? " priorities registered."
+                  : " priorities in cart. Nothing submitted."),
             );
       };
       if (priorityRun && hasDrop())
@@ -460,16 +591,18 @@
           "pause",
           "Select Creative Arts and Regular and close open dialogs.",
         );
-      if (priorityRun && !remaining().length) return report();
+      if (priorityRun && !remaining().length) return await report();
       const order = new Set(list);
       if (!only)
         for (const prefix of ["LA", "CA"])
           for (let n = 1; n <= 5; n++)
             for (const r of rows())
               if (r.code.startsWith(prefix + n) && r.button) order.add(r.code);
-      const candidates = [...order].filter((c) => !inCart(c) && button(c));
+      const candidates = [...order].filter(
+        (c) => !inCart(c) && !accounted(c) && button(c),
+      );
       if (!(await send("matches", candidates.join(", ")))) return;
-      if (priorityRun && !candidates.length) return report();
+      if (priorityRun && !candidates.length) return await report();
       if (!live || !candidates.length)
         return send(
           pending() ? "end" : "done",
@@ -480,12 +613,12 @@
       const unresolved = new Map();
       for (const code of order) {
         if (priorityRun && !remaining().length) break;
-        if (!ready() || (priorityRun && hasDrop()))
+        if (!ready() || (priorityRun && hasDrop()) || (auto && gate(true)))
           return send(
             "pause",
             "Check the basket, semester or open dialog before continuing.",
           );
-        if (inCart(code)) continue;
+        if (inCart(code) || accounted(code)) continue;
         // Pulse can temporarily disable all Add controls during a cart update.
         if (!button(code) && candidates.includes(code))
           await watch(
@@ -495,8 +628,8 @@
         if (inCart(code) || !button(code)) continue;
         if (!(await send("action", "Checking Add for " + code))) return;
         const b = button(code);
-        if (!b || inCart(code)) continue;
-        if (!ready() || (priorityRun && hasDrop()))
+        if (!b || inCart(code) || accounted(code)) continue;
+        if (!ready() || (priorityRun && hasDrop()) || (auto && gate(true)))
           return send("pause", "Page changed. Review the cart.");
         const result = await attempt(code, b);
         if (result !== "In cart") unresolved.set(code, result);
@@ -520,7 +653,7 @@
             return;
         }
       }
-      if (priorityRun) return report();
+      if (priorityRun) return await report();
       return send(
         "end",
         "Add pass finished. Review the cart. Nothing submitted.",

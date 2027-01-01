@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Pulse \u2022 Add only",
-  "version": "1.7.0",
-  "description": "Creative Arts cart assistant for Jan\u2013Jun 2027. Clicks only Add, checks the cart and records messages. Never submits.",
+  "name": "Pulse \u2022 Course Watch",
+  "version": "2.0.0",
+  "description": "IITH Creative Arts priority retries with optional full-cart submission after each batch, including pending drops. Jan\u2013Jun 2027.",
   "permissions": [
     "notifications",
     "alarms",
@@ -17,6 +17,6 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Pulse \u2022 Add only"
+    "default_title": "Pulse \u2022 Course Watch"
   }
 }

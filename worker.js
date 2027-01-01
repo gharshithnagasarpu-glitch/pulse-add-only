@@ -82,6 +82,8 @@ async function scan(s) {
         list: s.list,
         only: s.only || !!s.retryPriorities,
         addOnly: true,
+        autoSubmit: s.autoSubmit,
+        confirmed: s.confirmed,
       },
       { documentId: frame.documentId },
     )
@@ -205,7 +207,10 @@ chrome.runtime.onMessage.addListener((m, sender, respond) => {
         (m.only !== only || JSON.stringify(list) !== JSON.stringify(m.list))
       )
         return false;
+      const autoSubmit = m.live === true && m.autoSubmit === true;
+      if (autoSubmit && (!list.length || !m.list)) return false;
       const next = {
+        autoSubmit,
         list,
         only,
         confirmed: [],
@@ -228,6 +233,47 @@ chrome.runtime.onMessage.addListener((m, sender, respond) => {
       s.phase !== "scanning"
     )
       return false;
+    if (m.type === "submit" && s.live && s.autoSubmit) {
+      if (
+        s.submitting ||
+        !m.code?.adds?.length ||
+        (await chrome.storage.local.get("unresolved")).unresolved
+      )
+        return false;
+      s.submitting = m.code;
+      s.pending = true;
+      s.since = Date.now();
+      await chrome.storage.local.set({ unresolved: m.text });
+      await save(s, m.text);
+      return true;
+    }
+    if (m.type === "verified" && s.submitting && s.autoSubmit) {
+      if (JSON.stringify(s.submitting) !== JSON.stringify(m.code)) {
+        await stop(s, "Batch mismatch. Check Pulse.");
+        return false;
+      }
+      const { adds, drops } = s.submitting;
+      s.confirmed = [...new Set([...s.confirmed, ...adds])].filter(
+        (c) => !drops.includes(c),
+      );
+      s.pending = false;
+      s.submitting = null;
+      await chrome.storage.local.remove("unresolved");
+      const missing = s.list.filter((c) => !s.confirmed.includes(c));
+      if (!missing.length) {
+        await stop(
+          s,
+          "All priorities registered. Pulse confirmed the batch.",
+          false,
+        );
+        return true;
+      }
+      m = {
+        ...m,
+        type: "progress",
+        text: "Batch confirmed. Rechecking " + missing.join(", "),
+      };
+    }
     if (m.type === "retry") {
       await retry(s, m.text, m.code === "rate");
       return false;

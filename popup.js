@@ -34,11 +34,14 @@ function parse() {
   $("rank").textContent = list.length
     ? list.map((c, i) => i + 1 + ". " + c).join("  →  ")
     : "Default order • LA1–5 then CA1–5";
-  $("live").textContent = "Start Add only";
-  $("cartLabel").textContent = only
-    ? "Add only my priorities. No submission."
-    : "Include LA1–5 then CA1–5 on the first pass. No submission.";
-  return { list, only, error };
+  const autoSubmit = $("autoSubmit").checked;
+  $("live").textContent = autoSubmit ? "Start and submit" : "Start Add only";
+  $("cartLabel").textContent = autoSubmit
+    ? "I authorize all cart additions and drops on each batch."
+    : only
+      ? "Add only my priorities. No submission."
+      : "Include LA1–5 then CA1–5 on the first pass. No submission.";
+  return { list, only, error, autoSubmit };
 }
 function draft() {
   dirty = true;
@@ -79,6 +82,7 @@ chrome.storage.local
     ),
   );
 function update() {
+  $("autoSubmit").disabled = running || !ready;
   $("prefs").disabled = running || !ready;
   if (running)
     $("feedback").textContent = "Stop monitoring to edit priorities.";
@@ -86,13 +90,23 @@ function update() {
     $("feedback").textContent = "";
 
   $("live").disabled =
-    !ready || dirty || running || unresolved || !$("agree").checked;
+    !ready ||
+    dirty ||
+    running ||
+    unresolved ||
+    ($("autoSubmit").checked && !$("codes").value.trim()) ||
+    !$("agree").checked;
   $("preview").disabled = $("agree").disabled = running || dirty || !ready;
   $("stop").disabled = !running;
 }
 async function render() {
   const { state: s } = await chrome.storage.session.get("state");
+  const wasRunning = running;
   running = !!s?.running;
+  if (running || wasRunning) {
+    $("autoSubmit").checked = running && !!s.autoSubmit;
+    parse();
+  }
   const data = await chrome.storage.local.get("unresolved");
   unresolved = !!data.unresolved;
   $("review").hidden = !unresolved || running;
@@ -101,9 +115,11 @@ async function render() {
     : "";
   $("mode").textContent = running
     ? s.live
-      ? s.only
-        ? "Auto • priorities"
-        : "Live"
+      ? s.autoSubmit
+        ? "Auto-submit"
+        : s.only
+          ? "Auto • priorities"
+          : "Live"
       : "Preview"
     : s?.issue
       ? "Paused"
@@ -121,6 +137,11 @@ async function render() {
   );
   update();
 }
+$("autoSubmit").onchange = () => {
+  $("agree").checked = false;
+  parse();
+  update();
+};
 $("agree").onchange = update;
 for (const id of ["preview", "live", "stop"])
   $(id).onclick = async () => {
